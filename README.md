@@ -40,7 +40,7 @@ StPu:	Stem pubescence; 1 = pubescent, 0 = not pubescent. A 0 is a score, not a m
 
 ## Data flow
 
-1. Field books (2023 and 2025) and predicted N scans → `build_clean_phenotypes.R` → `data/clean_phenotypes_plots.csv`, one row per plot, with every correction in `data/clean_phenotypes_corrections.csv`.
+1. Field books (2023 and 2025) and predicted N scans → `build_clean_phenotypes.R` → `data/clean_phenotypes_plots.csv`, one row per plot, with every correction in `data/clean_phenotypes_corrections.csv`. Plant and ear heights are filtered by two fixed rules, described in the script; no other trait is filtered.
 2. Clean plot table → `build_line_blues.R` → `data/clean_phenotypes_line_blues.csv`, one value per line.
 3. Both tables go to the ZEAL Introgression Explorer (`sawers-rellan-labs/ZEAL_Introgression_Finder`, `prep/extdata/`).
 
@@ -64,8 +64,7 @@ Spatial correction and heritability
 | Script | Description |
 |--------|-------------|
 | `SpATS_analyze.R` | Spatially corrected value per plot for each trait, and spatial plots |
-| `broad_sense_heritability.R` | Heritability from lme4 variance components, Vg / (Vg + Ve) |
-| `upd_heritability.R` | Share of the sum of squares explained by genotype, SS_G / SS_Total |
+| `broad_sense_heritability.R` | Broad-sense heritability on a plot basis from lme4 variance components, Vg / (Vg + Ve); the method to report |
 
 Inv4m and flowering time (2025)
 

@@ -32,24 +32,28 @@ corrections <- tribble(
   2025,  2516,  "PH",   NA,     "10,000 in the field book; true value unknown",
   2025,  1312,  "EH",   81,     "281 in the field book, above PH (200); 81 in B5_spats_manifest.csv",
   2025,  1309,  "SPAD", 36.4,   "typed as '36.4.'",
-  2025,  2367,  "SPAD", NA,     "no reading; leaf shredded",
-  2025,  449,   "PH",   NA,     "297; the other plot of the line is 185",
-  2025,  2080,  "PH",   NA,     "277; the other plot of the line is 192",
-  2023,  3075,  "PH",   NA,     "294; the other plots of the line are 190 and 163"
+  2025,  2367,  "SPAD", NA,     "no reading; leaf shredded"
 )
 
-# ear at 70% of plant height or more: one of the two was probably mistyped and it
-# is not known which, so both are blanked (Hannah, 2026-12-29)
-height_suspect <- tribble(
-  ~year, ~plot,
-  2023, 3616,  2023, 4715,  2023, 4747,  2023, 5972,  2023, 6248,  2023, 6655,
-  2023, 6680,  2025, 513,   2025, 1712,  2025, 1966,  2025, 2141,  2025, 2151,
-  2025, 2755
-)
-corrections <- bind_rows(
-  corrections,
-  cross_join(height_suspect, tibble(trait = c("PH", "EH"))) |>
-    mutate(value = NA_real_, reason = "ear height at least 70% of plant height")
+# Rules for plant height (PH) and ear height (EH), applied to each season on its own.
+# A robust SD is the median absolute deviation x 1.4826 (R's mad()).
+#   1. EH/PH more than Z_MAX robust SDs from the season median: PH and EH both blanked,
+#      because the ratio does not show which of the two is wrong.
+#   2. After rule 1, a height whose difference from the mean of the line's other plots
+#      is more than Z_MAX robust SDs from the median difference: that height is blanked.
+#      Only the most deviant plot of a line is tested; of two plots, the one farther
+#      from the season median. Checks are not tested.
+# Other traits are not filtered. In particular, no flowering date is removed: lines that
+# flower very late in all of their plots are real.
+Z_MAX <- 5
+
+# flagged by the rules, kept until Hannah has decided
+undecided <- tribble(
+  ~year, ~plot, ~trait,
+  2023,  6792,  "PH",
+  2023,  6792,  "EH",
+  2023,  6663,  "PH",
+  2023,  3548,  "EH"
 )
 
 # plots whose field notes question their identity, left out (Hannah, 2026-12-29)
@@ -123,16 +127,55 @@ for (i in seq_len(nrow(corrections))) {
 stopifnot(nrow(semi_join(plots, dropped, by = c("year", "plot"))) == nrow(dropped))
 plots <- anti_join(plots, dropped, by = c("year", "plot"))
 
+
+# -------------------------------- height rules --------------------------------
+
+robust_z <- function(x) (x - median(x, na.rm = TRUE)) / mad(x, na.rm = TRUE)
+blank <- function(d, flagged) {
+  for (i in seq_len(nrow(flagged)))
+    d[[flagged$trait[i]]][d$year == flagged$year[i] & d$plot == flagged$plot[i]] <- NA
+  d
+}
+
+ratio <- plots |>
+  mutate(z = robust_z(EH / PH), .by = year) |>
+  filter(abs(z) > Z_MAX) |>
+  tidyr::pivot_longer(c(PH, EH), names_to = "trait", values_to = "raw") |>
+  transmute(year, plot, trait, raw, z, reason = "rule 1: EH/PH ratio")
+
+replicates <- blank(plots, ratio) |>
+  filter(!line %in% c("B73", "Purple Check")) |>
+  select(year, plot, line, PH, EH) |>
+  tidyr::pivot_longer(c(PH, EH), names_to = "trait", values_to = "raw", values_drop_na = TRUE) |>
+  mutate(from_season = abs(raw - median(raw)), .by = c(year, trait)) |>
+  mutate(n = n(), diff = raw - (sum(raw) - raw) / (n - 1), .by = c(year, trait, line)) |>
+  filter(n > 1) |>
+  mutate(z = robust_z(diff), .by = c(year, trait)) |>
+  arrange(desc(round(abs(diff), 6)), desc(from_season)) |>
+  slice_head(n = 1, by = c(year, trait, line)) |>
+  filter(abs(z) > Z_MAX) |>
+  transmute(year, plot, trait, raw, z, reason = "rule 2: differs from the line's other plots")
+
+flagged <- bind_rows(ratio, replicates) |> arrange(reason, year, plot)
+held <- semi_join(flagged, undecided, by = c("year", "plot", "trait"))
+flagged <- anti_join(flagged, undecided, by = c("year", "plot", "trait"))
+plots <- blank(plots, flagged)
+message("height rules: ", nrow(flagged), " values in ", nrow(distinct(flagged, year, plot)),
+        " plots blanked; ", nrow(held), " more flagged and kept")
+
 stopifnot(
   !anyDuplicated(plots[c("year", "plot")]),
   all(plots$line %in% c("B73", "Purple Check") |
         grepl("^Z[a-z]\\.\\d{4}_P\\d+_P\\d+_P\\d+\\.\\d+\\.\\d+\\.\\d+$", plots$line)),
   all(plots$PH < 350, na.rm = TRUE),
-  all(plots$EH / plots$PH < 0.7, na.rm = TRUE)
+  all(plots$EH < plots$PH, na.rm = TRUE)
 )
 
 write_csv(plots, "data/clean_phenotypes_plots.csv", na = "")
-write_csv(bind_rows(corrections, mutate(dropped, trait = "whole plot dropped")),
+write_csv(bind_rows(corrections,
+                    mutate(flagged, raw = as.character(raw), z = round(z, 1)),
+                    mutate(held, raw = as.character(raw), z = round(z, 1), reason = paste0(reason, " (kept, undecided)")),
+                    mutate(dropped, trait = "whole plot dropped")),
           "data/clean_phenotypes_corrections.csv", na = "")
 
 message(nrow(plots), " plots: ", sum(plots$year == 2023), " in 2023, ",

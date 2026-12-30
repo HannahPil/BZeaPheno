@@ -190,6 +190,12 @@ p_combined <- p_B5 + p_D4 + plot_layout(ncol = 2)
 # PRINT FIRST
 p_combined
 
+# table
+write.csv(
+  rbind(cbind(year = 2023, results_D4_lme4), cbind(year = 2025, results_B5_lme4)),
+  "output/heritability_lme4.csv", row.names = FALSE
+)
+
 #save
 ggsave(
   filename = "output/heritability_B5_D4_panels.png",
