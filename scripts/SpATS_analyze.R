@@ -9,6 +9,8 @@ library(SpATS)
 library(statgenHTP)
 library(dplyr)
 
+dir.create("output/spatial", recursive = TRUE, showWarnings = FALSE)
+
 
 # ==============================================================================
 # B5 EXPERIMENT (2025)

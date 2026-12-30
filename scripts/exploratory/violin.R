@@ -95,6 +95,7 @@ ggsave(
 )
 
 #------------------------------plot 2: dodged----------------------------------
+pd <- position_dodge(width = 0.8)
 
 p_pattern <- ggplot(
   combined_long,

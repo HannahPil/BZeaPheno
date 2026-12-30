@@ -2,7 +2,7 @@
 
 library(tidyverse)
 
-dir.create("output", showWarnings = FALSE)
+dir.create("output/octexp_analysis", recursive = TRUE, showWarnings = FALSE)
 
 # ============================ load data =======================================
 

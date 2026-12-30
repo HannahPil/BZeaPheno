@@ -1,6 +1,8 @@
 library(dplyr)
 library(ggplot2)
 
+dir.create("output/octexp_analysis", recursive = TRUE, showWarnings = FALSE)
+
 # ================================================================
 # load + merge datasets
 # ================================================================

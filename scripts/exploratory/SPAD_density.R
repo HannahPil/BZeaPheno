@@ -5,7 +5,7 @@ library(agricolae)
 library(multcompView)
 library(ggridges)
 
-BZea <- read.csv("C:/Users/Hannah Pil/Documents/gemmalab/BZea/R/phenotyping_figures/data/D4_SPAD_edited.csv")
+BZea <- read.csv("data/D4_SPAD_edited.csv")
 
 #set order and color
 species_order <- c("B73", "Mex", "Bals", "Zdip", "Hueh", "Zlux")
