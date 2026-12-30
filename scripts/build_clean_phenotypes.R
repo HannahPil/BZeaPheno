@@ -16,6 +16,8 @@
 # Predicted_N is the plot mean of scans with M_Distance <= 4, non-senesced plots.
 # StPi and StPu of 0 are real scores (stem not pigmented, not pubescent) and are kept,
 # also in plots without other traits.
+# SPAD is SPAD2 of the 2023 field book and SPAD of 2025, the same measurement;
+# SPAD_20DAS is SPAD1 of 2023.
 # GDD is left out: the 2025 values exist in two versions that disagree.
 # Run from the repo root.
 # ==============================================================================
@@ -46,15 +48,6 @@ corrections <- tribble(
 # Other traits are not filtered. In particular, no flowering date is removed: lines that
 # flower very late in all of their plots are real.
 Z_MAX <- 5
-
-# flagged by the rules, kept until Hannah has decided
-undecided <- tribble(
-  ~year, ~plot, ~trait,
-  2023,  6792,  "PH",
-  2023,  6792,  "EH",
-  2023,  6663,  "PH",
-  2023,  3548,  "EH"
-)
 
 # plots whose field notes question their identity, left out (Hannah, 2026-12-29)
 dropped <- tribble(
@@ -96,13 +89,25 @@ p25 <- left_join(p25, predn, by = "plot")
 
 raw23 <- read_raw("data/UPDATED_CLY23_D4_FieldBook.csv")
 
+# nine plots have no genotype_id in the field book; their line names and seed origins are in
+# D4_spats_manifest.csv and corr_D4.csv, and the same lines were grown in 2025.
+# Plots 3478, 5077, and 6392 (Mesa-JACV-T-018_P2_P1_P5_P1.2.1.1) have no name anywhere and stay out.
+named <- tribble(
+  ~old_genotype,                          ~name,
+  "Bals-RMM-11_P2_P1_P3_P1.2.1.1",        "Zv.0410_P2_P1_P1.2.1.1",
+  "Zlux-G1_P1_P1_P2_P3.3.1.1",            "Zl.0010_P1_P2_P3.3.1.1",
+  "Mesa-JSG-427_P2_P1_P3_P2.2.1.1",       "Zx.0470_P2_P3_P2.2.1.1"
+)
+
 p23 <- raw23 |>
+  left_join(named, by = "old_genotype") |>
+  mutate(genotype_id = coalesce(genotype_id, name)) |>
   filter(!is.na(genotype_id)) |>
   transmute(
     year = 2023, plot = as.integer(CLY23_D4), rep = as.integer(Rep),
     line = genotype_id, notes1, notes2,
     across(c(DTS, DTA, PH, EH, EN, Prolif, NBR), num),
-    SPAD_20DAS = num(SPAD1), SPAD_36DAS = num(SPAD2),
+    SPAD_20DAS = num(SPAD1), SPAD = num(SPAD2),
     across(c(BW, BL, SL, StPi, StPu, ST, Kinki), num)
   )
 
@@ -157,11 +162,9 @@ replicates <- blank(plots, ratio) |>
   transmute(year, plot, trait, raw, z, reason = "rule 2: differs from the line's other plots")
 
 flagged <- bind_rows(ratio, replicates) |> arrange(reason, year, plot)
-held <- semi_join(flagged, undecided, by = c("year", "plot", "trait"))
-flagged <- anti_join(flagged, undecided, by = c("year", "plot", "trait"))
 plots <- blank(plots, flagged)
 message("height rules: ", nrow(flagged), " values in ", nrow(distinct(flagged, year, plot)),
-        " plots blanked; ", nrow(held), " more flagged and kept")
+        " plots blanked")
 
 stopifnot(
   !anyDuplicated(plots[c("year", "plot")]),
@@ -174,7 +177,6 @@ stopifnot(
 write_csv(plots, "data/clean_phenotypes_plots.csv", na = "")
 write_csv(bind_rows(corrections,
                     mutate(flagged, raw = as.character(raw), z = round(z, 1)),
-                    mutate(held, raw = as.character(raw), z = round(z, 1), reason = paste0(reason, " (kept, undecided)")),
                     mutate(dropped, trait = "whole plot dropped")),
           "data/clean_phenotypes_corrections.csv", na = "")
 

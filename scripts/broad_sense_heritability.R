@@ -1,206 +1,98 @@
-#------------------------------setup--------------------------------------------
+# ==============================================================================
+# BROAD-SENSE HERITABILITY FROM THE CLEAN PLOT TABLE
+# For each trait and season:
+#   1. plot values are corrected for field position with the SpATS model of
+#      build_line_blues.R (genotype fixed): corrected value = BLUE of the line + residual
+#   2. lme4: corrected value ~ (1 | line) + (1 | rep), checks left out
+#   3. H2 = Vg / (Vg + Ve), on a plot basis
+#
+# Inputs:  data/clean_phenotypes_plots.csv (scripts/build_clean_phenotypes.R)
+#          data/D4_spats_manifest.csv, data/B5_spats_manifest.csv (Row and Range)
+# Outputs: output/heritability_lme4.csv, output/heritability_B5_D4_panels.png
+#
+# Left out: EN and Prolif of 2023 (the two counts contradict each other), and
+# predicted nitrogen (one plot per line, so Vg and Ve cannot be separated).
+# StPi and StPu are 0/1 scores fitted with the same linear model.
+# Run from the repo root.
+# ==============================================================================
 
-library(lme4)
 library(dplyr)
+library(readr)
 library(ggplot2)
 
-#------------------------------- B5 --------------------------------------------
-
-# read in df
-B5 <- read.csv("data/corr_B5.csv")
-
-# keep types sensible
-B5 <- B5 %>%
-  mutate(
-    Plot        = factor(Plot),
-    Rep         = factor(Rep),
-    Genotype    = factor(Genotype),
-    accession   = factor(accession),
-    species     = factor(species),
-    species_mex = factor(species_mex),
-    origin      = factor(origin),
-    notes1      = factor(notes1),
-    notes2      = factor(notes2)
-  )
-
-# traits are ONLY columns ending in _corr
-trait_cols_B5 <- names(B5)[grepl("_corr$", names(B5))]
-
-# remove checks
-clean_B5 <- B5 %>%
-  filter(!(Genotype %in% c("B73", "Purple Check")))
-
-# run for all traits (lme4)
-results_B5_lme4 <- data.frame(
-  trait = character(),
-  H2 = numeric(),
-  n_obs = numeric(),
-  n_genotypes = numeric(),
-  stringsAsFactors = FALSE
+TRAITS <- list(
+  "2023" = c("DTS", "DTA", "PH", "EH", "NBR", "SPAD", "SPAD_20DAS", "BW", "BL", "SL", "StPi", "StPu"),
+  "2025" = c("DTS", "DTA", "PH", "EH", "NBR", "SPAD", "EN", "Prolif", "LAE", "StPi", "StPu")
+)
+LABELS <- c(
+  DTS = "Days to silking", DTA = "Days to anthesis", PH = "Plant height", EH = "Ear height",
+  NBR = "Nodes with brace roots", SPAD = "SPAD leaf greenness", SPAD_20DAS = "SPAD leaf greenness 20 DAS",
+  BW = "Blade width", BL = "Blade length", SL = "Sheath length", EN = "Nodes with ears",
+  Prolif = "Ears per plant", LAE = "Leaves above the ear", StPi = "Stem pigmentation", StPu = "Stem pubescence"
 )
 
-for (trait in trait_cols_B5) {
-  this_data <- clean_B5 %>%
-    dplyr::select(Genotype, Rep, all_of(trait)) %>%
-    filter(!is.na(.data[[trait]]))
-  
-  if (nrow(this_data) < 20) next
-  
-  model_formula <- as.formula(paste(trait, "~ (1|Genotype) + (1|Rep)"))
-  
-  tryCatch({
-    model <- lmer(model_formula, data = this_data, REML = TRUE)
-    
-    vc <- as.data.frame(VarCorr(model))
-    Vg <- vc$vcov[vc$grp == "Genotype"]
-    Ve <- vc$vcov[vc$grp == "Residual"]
-    
-    H2 <- Vg / (Vg + Ve)
-    
-    results_B5_lme4 <- rbind(
-      results_B5_lme4,
-      data.frame(
-        trait = trait,
-        H2 = round(H2, 3),
-        n_obs = nrow(this_data),
-        n_genotypes = n_distinct(this_data$Genotype),
-        stringsAsFactors = FALSE
-      )
-    )
-  }, error = function(e) {
-    message(paste("lme4 model failed for trait:", trait))
-  })
+position <- bind_rows(
+  read_csv("data/D4_spats_manifest.csv", col_select = c(Plot_id, Row, Range), show_col_types = FALSE) |>
+    transmute(year = 2023, plot = Plot_id, Row, Range),
+  read_csv("data/B5_spats_manifest.csv", col_select = c(Plot_id, Row, Range), show_col_types = FALSE) |>
+    transmute(year = 2025, plot = Plot_id, Row, Range)
+)
+plots <- read_csv("data/clean_phenotypes_plots.csv", show_col_types = FALSE, guess_max = Inf) |>
+  left_join(position, by = c("year", "plot"))
+stopifnot(!anyNA(plots$Row), !anyNA(plots$Range))
+
+
+# ------------------------------- fit one trait --------------------------------
+
+fit_h2 <- function(yr, trait) {
+  d <- plots |>
+    filter(year == yr, !is.na(.data[[trait]])) |>
+    transmute(line = factor(line), rep = factor(rep), y = as.numeric(.data[[trait]]), Row, Range,
+              row_f = factor(Row), range_f = factor(Range)) |>
+    as.data.frame()
+  fit <- SpATS(
+    response = "y", genotype = "line", genotype.as.random = FALSE,
+    spatial = ~ PSANOVA(Row, Range), random = ~ row_f + range_f,
+    data = d, control = list(monitoring = 0, maxit = 100)
+  )
+  p <- predict(fit, which = "line")
+  d$y_corr <- p$predicted.values[match(d$line, p$line)] + as.numeric(fit$residuals)
+  d <- filter(d, !line %in% c("B73", "Purple Check"))
+  m <- lmer(y_corr ~ (1 | line) + (1 | rep), data = d, REML = TRUE)
+  v <- as.data.frame(VarCorr(m))
+  Vg <- v$vcov[v$grp == "line"]
+  Ve <- v$vcov[v$grp == "Residual"]
+  tibble(year = yr, trait = trait, H2 = round(Vg / (Vg + Ve), 3), Vg = Vg, Ve = Ve,
+         n_plots = nrow(d), n_lines = n_distinct(d$line), n_reps = n_distinct(d$rep),
+         singular = isSingular(m))
 }
 
-# look at it
-results_B5_lme4
+jobs <- bind_rows(lapply(names(TRAITS), \(yr) tibble(trait = TRAITS[[yr]], yr = as.integer(yr))))
+cl <- parallel::makeCluster(min(4, parallel::detectCores() - 1))
+invisible(parallel::clusterEvalQ(cl, { library(dplyr); library(SpATS); library(lme4) }))
+parallel::clusterExport(cl, "plots")
+h2 <- bind_rows(parallel::clusterMap(cl, fit_h2, jobs$yr, jobs$trait, .scheduling = "dynamic"))
+parallel::stopCluster(cl)
 
-# plot it
-ggplot(results_B5_lme4, aes(x = reorder(trait, -H2), y = H2)) +
-  geom_col(fill = "steelblue") +
-  labs(x = "Trait", y = "H² (2025)") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_y_continuous(breaks = seq(0, 1, 0.1), limits = c(0, 1))
+dir.create("output", showWarnings = FALSE)
+write_csv(mutate(h2, across(c(Vg, Ve), \(x) signif(x, 5))), "output/heritability_lme4.csv")
+print(h2, n = Inf)
 
-# list trait names
-results_B5_lme4$trait
 
-#------------------------------- D4 --------------------------------------------
+# ----------------------------------- figure -----------------------------------
 
-# read in df
-D4 <- read.csv("data/corr_D4.csv")
-
-# keep types sensible
-D4 <- D4 %>%
-  mutate(
-    Plot     = factor(Plot),
-    Rep      = factor(Rep),
-    Genotype = factor(Genotype),
-    Species  = factor(Species),
-    origin   = factor(origin),
-    notes1   = factor(notes1),
-    notes2   = factor(notes2)
-  )
-
-# traits are ONLY columns ending in _corr
-trait_cols_D4 <- names(D4)[grepl("_corr$", names(D4))]
-
-# remove checks
-clean_D4 <- D4 %>%
-  filter(!(Genotype %in% c("B73", "Purple Check")))
-
-# run for all traits (lme4)
-results_D4_lme4 <- data.frame(
-  trait = character(),
-  H2 = numeric(),
-  n_obs = numeric(),
-  n_genotypes = numeric(),
-  stringsAsFactors = FALSE
-)
-
-for (trait in trait_cols_D4) {
-  this_data <- clean_D4 %>%
-    dplyr::select(Genotype, Rep, all_of(trait)) %>%
-    filter(!is.na(.data[[trait]]))
-  
-  if (nrow(this_data) < 20) next
-  
-  model_formula <- as.formula(paste(trait, "~ (1|Genotype) + (1|Rep)"))
-  
-  tryCatch({
-    model <- lmer(model_formula, data = this_data, REML = TRUE)
-    
-    vc <- as.data.frame(VarCorr(model))
-    Vg <- vc$vcov[vc$grp == "Genotype"]
-    Ve <- vc$vcov[vc$grp == "Residual"]
-    
-    H2 <- Vg / (Vg + Ve)
-    
-    results_D4_lme4 <- rbind(
-      results_D4_lme4,
-      data.frame(
-        trait = trait,
-        H2 = round(H2, 3),
-        n_obs = nrow(this_data),
-        n_genotypes = n_distinct(this_data$Genotype),
-        stringsAsFactors = FALSE
-      )
-    )
-  }, error = function(e) {
-    message(paste("lme4 model failed for trait:", trait))
-  })
-}
-
-# look at it
-results_D4_lme4
-
-# plot it
-ggplot(results_D4_lme4, aes(x = reorder(trait, -H2), y = H2)) +
-  geom_col(fill = "forestgreen") +
-  labs(x = "Trait", y = "H² (2023)") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_y_continuous(breaks = seq(0, 1, 0.1), limits = c(0, 1))
-
-# list trait names
-results_D4_lme4$trait
-
-#------------------------ combine plots ----------------------------------------
-
-library(patchwork)
-
-p_B5 <- ggplot(results_B5_lme4, aes(x = reorder(trait, -H2), y = H2)) +
-  geom_col(fill = "steelblue") +
-  labs(x = "Trait", y = "H² (2025)", title = "CLY25-B5") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_y_continuous(breaks = seq(0, 1, 0.1), limits = c(0, 1))
-
-p_D4 <- ggplot(results_D4_lme4, aes(x = reorder(trait, -H2), y = H2)) +
-  geom_col(fill = "forestgreen") +
-  labs(x = "Trait", y = "H² (2023)", title = "CLY23-D4") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
-  scale_y_continuous(breaks = seq(0, 1, 0.1), limits = c(0, 1))
-
-# combine into two panels
-p_combined <- p_B5 + p_D4 + plot_layout(ncol = 2)
-
-# PRINT FIRST
-p_combined
-
-# table
-write.csv(
-  rbind(cbind(year = 2023, results_D4_lme4), cbind(year = 2025, results_B5_lme4)),
-  "output/heritability_lme4.csv", row.names = FALSE
-)
-
-#save
-ggsave(
-  filename = "output/heritability_B5_D4_panels.png",
-  plot = p_combined,
-  width = 7,
-  height = 5,
-  dpi = 300
-)
+p <- h2 |>
+  mutate(label = reorder(LABELS[trait], H2, max), year = factor(year)) |>
+  ggplot(aes(H2, label, color = year, shape = year)) +
+  geom_point(size = 4) +
+  scale_color_manual(values = c("2023" = "#0072B2", "2025" = "#E69F00")) +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  labs(
+    title = "Broad-sense heritability of ZEAL field traits",
+    subtitle = "Plot basis, Vg / (Vg + Ve); lme4 with line and replicate random,\non SpATS-corrected plot values; B73 and Purple Check excluded",
+    x = expression(H^2), y = NULL, color = "Field trial", shape = "Field trial"
+  ) +
+  theme_bw(base_size = 17) +
+  theme(plot.title.position = "plot")
+print(p)
+ggsave("output/heritability_B5_D4_panels.png", p, width = 10, height = 8, dpi = 200, bg = "white")

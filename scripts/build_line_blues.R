@@ -22,7 +22,7 @@ library(readr)
 library(SpATS)
 
 TRAITS <- list(
-  "2023" = c("DTS", "DTA", "PH", "EH", "SPAD_20DAS", "SPAD_36DAS", "BW", "BL", "SL"),
+  "2023" = c("DTS", "DTA", "PH", "EH", "SPAD", "SPAD_20DAS", "BW", "BL", "SL"),
   "2025" = c("DTS", "DTA", "PH", "EH", "SPAD", "Predicted_N")
 )
 
@@ -51,7 +51,7 @@ fit_blues <- function(yr, trait) {
     data = d, control = list(monitoring = 0, maxit = 100)
   )
   p <- predict(fit, which = "line")
-  # one line falls just below 0 for SPAD 36 DAS; none of these traits can be negative
+  # one line falls just below 0 for SPAD in 2023; none of these traits can be negative
   tibble(line = as.character(p$line), blue = pmax(p$predicted.values, 0)) |>
     rename("{trait}_{yr}" := blue)
 }
