@@ -40,12 +40,12 @@ LAE:	Number of leaves above primary ear.
 | `height_sister_jitter.R` | Sister-line jitter plots for plant height by introgression status at a focus gene, plus height-vs-expression correlations |
 | `drone_vs_fieldbook_height.R` | Correlation of drone-derived heights (8/24) vs hand-measured fieldbook PH |
 | `inv4m_analysis.R` | Analysis of the Inv4m inversion region |
-| `octexp_analysis.R` | Octoploid expression analysis |
+| `octexp_analysis.R` | Nitrogen experiment analysis of BZea lines derived from *Zea diploperennis* |
 | `jitter.R` | General jitter plots for trait comparisons |
-| `N_jitter.R` | Jitter plots for ear number (N) |
+| `N_jitter.R` | Jitter plots related to nitrogen |
 | `beeswarms.R` | Beeswarm plots for trait distributions |
-| `beeswarm_N.R` | Beeswarm plots for ear number |
-| `N_actual_v_predicted.R` | Actual vs predicted ear number comparison |
+| `beeswarm_N.R` | Beeswarm plots related to nitrogen |
+| `N_actual_v_predicted.R` | Actual vs predicted, related to nitrogen |
 | `violin.R` | Violin plots for trait distributions |
 | `ridges.R` | Ridge plots for trait distributions |
 | `histograms.R` | Histogram plots |
