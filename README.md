@@ -39,7 +39,6 @@ LAE:	Number of leaves above primary ear.
 | `upd_heritability.R` | Updated heritability analysis |
 | `height_sister_jitter.R` | Sister-line jitter plots for plant height by introgression status at a focus gene, plus height-vs-expression correlations |
 | `drone_vs_fieldbook_height.R` | Correlation of drone-derived heights (8/24) vs hand-measured fieldbook PH |
-| `introgression_frequency_heatmap.R` | Heatmap of introgression frequencies across the genome |
 | `inv4m_analysis.R` | Analysis of the Inv4m inversion region |
 | `octexp_analysis.R` | Octoploid expression analysis |
 | `jitter.R` | General jitter plots for trait comparisons |
