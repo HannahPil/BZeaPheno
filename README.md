@@ -35,6 +35,7 @@ LAE:	Number of leaves above primary ear.
 |--------|-------------|
 | `CLY23_phenotype_analysis.Rmd` | Main phenotype analysis notebook |
 | `build_clean_phenotypes.R` | Clean plot-level table of the 2023 and 2025 trials from the field books, with a log of corrections |
+| `build_line_blues.R` | One BLUE per line for the measured traits, per season and for both seasons, from the clean plot table |
 | `SpATS_analyze.R` | Spatial analysis of field trials using SpATS |
 | `broad_sense_heritability.R` | Broad-sense heritability estimation |
 | `upd_heritability.R` | Updated heritability analysis |
