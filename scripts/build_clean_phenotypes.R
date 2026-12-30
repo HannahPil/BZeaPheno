@@ -32,7 +32,10 @@ corrections <- tribble(
   2025,  2516,  "PH",   NA,     "10,000 in the field book; true value unknown",
   2025,  1312,  "EH",   81,     "281 in the field book, above PH (200); 81 in B5_spats_manifest.csv",
   2025,  1309,  "SPAD", 36.4,   "typed as '36.4.'",
-  2025,  2367,  "SPAD", NA,     "no reading; leaf shredded"
+  2025,  2367,  "SPAD", NA,     "no reading; leaf shredded",
+  2025,  449,   "PH",   NA,     "297; the other plot of the line is 185",
+  2025,  2080,  "PH",   NA,     "277; the other plot of the line is 192",
+  2023,  3075,  "PH",   NA,     "294; the other plots of the line are 190 and 163"
 )
 
 # ear at 70% of plant height or more: one of the two was probably mistyped and it
